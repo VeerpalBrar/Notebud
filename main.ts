@@ -16,7 +16,7 @@ export default class NoteBud extends Plugin {
 		await this.loadSettings();
 
 		if (!this.settings.apiKey.trim()) {
-			new Notice('NoteBud: No API key set. Please configure it in plugin settings.');
+			new Notice('NoteBud: No API key set. The "Find Connections" feature requires a key in plugin settings.');
 		}
 
 		this.vectorStore = new VectorStorage(this.app, this, this.settings);
@@ -45,7 +45,7 @@ export default class NoteBud extends Plugin {
 	}
 
 	onunload() {
-
+		this.vectorStore?.terminateEmbeddings();
 	}
 
 	async loadSettings() {
