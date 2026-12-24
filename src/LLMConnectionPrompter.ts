@@ -165,16 +165,16 @@ export class LLMConnectionPrompter {
         }).filter(Boolean).join('\n');
 
 
-        // Create the chain with parser
-        const chain = promptTemplate.pipe(this.llm).pipe(parser);
+        // LangChain minor-version type drift: pipe() generics don't align at TS level.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const chain = promptTemplate.pipe(this.llm as any).pipe(parser as any);
 
-        // Invoke the chain
         const response = await chain.invoke({
             document: fileContent,
             sources: formattedSources,
             format_instructions: parser.getFormatInstructions()
         });
 
-        return response;
+        return response as ConnectionOutput;
     }
 }
