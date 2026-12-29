@@ -21,6 +21,9 @@ data.json
 # Data folder (for embeddings and other plugin data)
 data/
 
+# Local model files (downloaded manually for development; not needed with Web Worker approach)
+models/
+
 # Environment files (for API keys)
 .env
 env.example

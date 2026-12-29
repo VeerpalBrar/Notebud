@@ -1,6 +1,6 @@
 import NoteBud from "main";
 import { MemoryVectorStore } from 'langchain/vectorstores/memory';
-import { OpenAIEmbeddings } from '@langchain/openai';
+import { LocalModelEmbeddings } from './LocalModelEmbeddings';
 import { App, TFile } from 'obsidian';
 import { Document } from "@langchain/core/documents";
 import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
@@ -10,8 +10,8 @@ import { ChunkData } from './types';
 const EMBEDDING_CONFIG = {
     CHUNK_SIZE: 2000,
     CHUNK_OVERLAP: 500,
-    EMBEDDING_TIMEOUT_MS: 15000,
-    DELAY_BETWEEN_CHUNKS_MS: 16000,
+    // First run downloads the model (~300MB); allow plenty of time.
+    EMBEDDING_TIMEOUT_MS: 300000,
 } as const;
 
 const TEXT_SPLITTER_SEPARATORS = ["\n\n", "\n", " ", ""] as const;
@@ -22,7 +22,7 @@ export class VectorStorage {
     private plugin: NoteBud;
     private app: App;
     private storage: MemoryVectorStore | null = null;
-    private embeddings: OpenAIEmbeddings | null = null;
+    private embeddings: LocalModelEmbeddings | null = null;
     private index: Set<string>;
     private readonly embeddingsPath: string;
     private textSplitter: RecursiveCharacterTextSplitter;
@@ -47,32 +47,22 @@ export class VectorStorage {
     }
 
     /**
-     * Initializes the embeddings and storage with error handling to prevent plugin load failures
+     * Initializes the local embeddings model and vector storage.
+     * No API key required — the model runs entirely on-device via a Web Worker.
      */
-    initializeEmbeddings(settings: NoteBud['settings']): void {
-        if (!settings.apiKey.trim()) {
-            this.embeddings = null;
-            this.storage = null;
-            return;
-        }
+    initializeEmbeddings(_settings: NoteBud['settings']): void {
+        this.embeddings?.terminate();
         try {
-            this.embeddings = new OpenAIEmbeddings({
-                modelName: settings.embeddingModel,
-                openAIApiKey: settings.apiKey,
-                configuration: {
-                    baseURL: settings.modelUrl,
-                    dangerouslyAllowBrowser: true
-                }
-            });
-            
+            const pluginDirectory = this.plugin.manifest.dir
+                ?? `.obsidian/plugins/${this.plugin.manifest.id}`;
+            this.embeddings = new LocalModelEmbeddings(this.app, pluginDirectory);
             this.storage = new MemoryVectorStore(this.embeddings);
             this.load();
         } catch (error) {
-            console.warn('[VectorStorage] Failed to initialize embeddings:', error);
+            console.warn('[VectorStorage] Failed to initialize local embeddings:', error);
             this.embeddings = null;
             this.storage = null;
         }
-
     }
 
     /**
@@ -83,11 +73,11 @@ export class VectorStorage {
      */
     async search(text: string, count: number = 10): Promise<ChunkData[]> {
         if (!this.embeddings) {
-            console.error("[search] Storage is not initialized. Please configure the API key in settings.");
+            console.error("[search] Embeddings are not initialized.");
             return [];
         }
 
-        const embeddings = await this.createEmbeddingsWithDelayForSearchText(text);
+        const embeddings = await this.createEmbeddingsForSearchText(text);
         console.debug(`[search] Created ${embeddings.length} embeddings`);
         
         const allResults = await this.searchWithEmbeddings(embeddings, count);
@@ -378,7 +368,7 @@ export class VectorStorage {
      */
     async createEmbeddingForChunk(chunk: string): Promise<number[]> {
         if (!this.embeddings) {
-            console.error("[createEmbeddingForChunk] Embeddings is not initialized. Please configure the API key in settings.");
+            console.error("[createEmbeddingForChunk] Embeddings are not initialized.");
             return [];
         }
 
@@ -410,33 +400,21 @@ export class VectorStorage {
     }
 
     /**
-     * Creates embeddings for search text with delays between chunks
+     * Creates embeddings for each chunk of the search text.
+     * No delays needed — the local model has no rate limits.
      */
-    async createEmbeddingsWithDelayForSearchText(text: string): Promise<number[][]> {
+    async createEmbeddingsForSearchText(text: string): Promise<number[][]> {
         const chunks = await this.splitTextIntoChunks(text);
         const embeddings: number[][] = [];
-        
-        for (let i = 0; i < chunks.length; i++) {
-            const embedding = await this.createEmbeddingForChunk(chunks[i]);
-            
+
+        for (const chunk of chunks) {
+            const embedding = await this.createEmbeddingForChunk(chunk);
             if (embedding.length > 0) {
                 embeddings.push(embedding);
             }
-            
-            // Add delay before processing next chunk (except for the last one)
-            if (i < chunks.length - 1) {
-                await this.sleep(EMBEDDING_CONFIG.DELAY_BETWEEN_CHUNKS_MS);
-            }
         }
-        
-        return embeddings;
-    }
 
-    /**
-     * Utility function to create a delay
-     */
-    private sleep(ms: number): Promise<void> {
-        return new Promise(resolve => setTimeout(resolve, ms));
+        return embeddings;
     }
 
     /**
@@ -516,22 +494,17 @@ export class VectorStorage {
     }
 
     /**
-     * Creates embeddings for all chunks in a file
+     * Creates embeddings for all chunks in a file.
+     * No delays needed — the local model has no rate limits.
      */
     async createEmbeddingForFile(file: TFile): Promise<void> {
         const text = await this.app.vault.cachedRead(file);
         const chunks = await this.splitTextIntoChunks(text);
-        
+
         for (let i = 0; i < chunks.length; i++) {
             const embedding = await this.createEmbeddingForChunk(chunks[i]);
-            
             if (embedding.length > 0) {
                 await this.addChunkToStorage(file.basename, chunks[i], embedding, i);
-            }
-            
-            // Add delay before processing next chunk (except for the last one)
-            if (i < chunks.length - 1) {
-                await this.sleep(EMBEDDING_CONFIG.DELAY_BETWEEN_CHUNKS_MS);
             }
         }
     }
@@ -562,6 +535,11 @@ export class VectorStorage {
         await this.storage.addVectors([embedding], [document]);
         this.index.add(id);
         this.index.add(basename);
+    }
+
+    terminateEmbeddings(): void {
+        this.embeddings?.terminate();
+        this.embeddings = null;
     }
 
     /**

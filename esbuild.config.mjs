@@ -11,12 +11,41 @@ if you want to view the source, please visit the github repository of this plugi
 
 const prod = (process.argv[2] === "production");
 
-const context = await esbuild.context({
-	banner: {
-		js: banner,
-	},
-	entryPoints: ["main.ts"],
+// Settings shared between both bundles.
+const sharedConfig = {
 	bundle: true,
+	platform: "browser",
+	conditions: ["browser", "import", "default"],
+	target: "es2020",
+	logLevel: "info",
+	sourcemap: prod ? false : "inline",
+	treeShaking: true,
+	minify: prod,
+};
+
+// The Web Worker runs in a pure browser context (no Electron globals).
+// @huggingface/transformers downloads the ONNX runtime and model on first use,
+// caching both in the browser's Cache API for offline use.
+const workerContext = await esbuild.context({
+	...sharedConfig,
+	entryPoints: ["src/embedding.worker.ts"],
+	format: "iife",
+	outfile: "embedding.worker.js",
+	define: {
+	  "process.release.name": '"browser"',
+	},
+	alias: {
+	  "@huggingface/transformers": "./node_modules/@huggingface/transformers/dist/transformers.web.js",
+	},
+  });
+  
+
+// The main Obsidian plugin bundle.
+const mainContext = await esbuild.context({
+	...sharedConfig,
+	banner: { js: banner },
+	entryPoints: ["main.ts"],
+	format: "cjs",
 	external: [
 		"obsidian",
 		"electron",
@@ -31,19 +60,14 @@ const context = await esbuild.context({
 		"@lezer/common",
 		"@lezer/highlight",
 		"@lezer/lr",
-		...builtins],
-	format: "cjs",
-	target: "es2018",
-	logLevel: "info",
-	sourcemap: prod ? false : "inline",
-	treeShaking: true,
+		...builtins,
+	],
 	outfile: "main.js",
-	minify: prod,
 });
 
 if (prod) {
-	await context.rebuild();
+	await Promise.all([workerContext.rebuild(), mainContext.rebuild()]);
 	process.exit(0);
 } else {
-	await context.watch();
+	await Promise.all([workerContext.watch(), mainContext.watch()]);
 }

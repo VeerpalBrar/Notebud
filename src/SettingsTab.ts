@@ -16,6 +16,13 @@ export class SettingTab extends PluginSettingTab {
 
 		containerEl.empty();
 
+		containerEl.createEl('p', {
+			text: 'Note indexing uses a local AI model that runs entirely on your device — no API key needed for search. ' +
+				'The model (~300 MB) is downloaded on first use and cached for offline operation. ' +
+				'If you are upgrading from a previous version, delete embeddings.json from the plugin data folder ' +
+				'to rebuild the index with the new model.',
+		});
+
 		new Setting(containerEl)
 			.setName('GitHub API Key')
 			.setDesc('Your GitHub API key for accessing GitHub AI models. You can also set this via GITHUB_API_KEY environment variable.')
@@ -24,18 +31,6 @@ export class SettingTab extends PluginSettingTab {
 				.setValue(this.plugin.settings.apiKey)
 				.onChange(async (value) => {
 					this.plugin.settings.apiKey = value;
-					await this.plugin.saveSettings();
-					this.settingsUpdatedCallback?.();
-				}));
-
-		new Setting(containerEl)
-			.setName('Embedding Model')
-			.setDesc('The AI model to use for embeddings and text generation')
-			.addText(text => text
-				.setPlaceholder(DEFAULT_SETTINGS.embeddingModel)
-				.setValue(this.plugin.settings.embeddingModel)
-				.onChange(async (value) => {
-					this.plugin.settings.embeddingModel = value;
 					await this.plugin.saveSettings();
 					this.settingsUpdatedCallback?.();
 				}));
