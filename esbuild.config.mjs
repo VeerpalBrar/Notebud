@@ -31,7 +31,14 @@ const workerContext = await esbuild.context({
 	entryPoints: ["src/embedding.worker.ts"],
 	format: "iife",
 	outfile: "embedding.worker.js",
-});
+	define: {
+	  "process.release.name": '"browser"',
+	},
+	alias: {
+	  "@huggingface/transformers": "./node_modules/@huggingface/transformers/dist/transformers.web.js",
+	},
+  });
+  
 
 // The main Obsidian plugin bundle.
 const mainContext = await esbuild.context({

@@ -33,6 +33,14 @@ export class LocalModelEmbeddings extends Embeddings {
         );
         const worker = new Worker(workerBlobUrl);
 
+        worker.onerror = (event: ErrorEvent) => {
+            console.error('[EmbeddingWorker] Fatal worker error:', event.message, event);
+            for (const [id, request] of this.pendingRequests.entries()) {
+              request.reject(new Error(`Worker crashed: ${event.message}`));
+              this.pendingRequests.delete(id);
+            }
+          };
+
         worker.onmessage = (event: MessageEvent<{ id: number; embedding?: number[]; error?: string }>) => {
             const { id, embedding, error } = event.data;
             const request = this.pendingRequests.get(id);

@@ -11,7 +11,7 @@ const EMBEDDING_CONFIG = {
     CHUNK_SIZE: 2000,
     CHUNK_OVERLAP: 500,
     // First run downloads the model (~300MB); allow plenty of time.
-    EMBEDDING_TIMEOUT_MS: 120000,
+    EMBEDDING_TIMEOUT_MS: 300000,
 } as const;
 
 const TEXT_SPLITTER_SEPARATORS = ["\n\n", "\n", " ", ""] as const;
