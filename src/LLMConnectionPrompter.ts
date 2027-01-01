@@ -29,7 +29,7 @@ You must provide feedback in two forms:
    - Point out spelling or grammar errors.
    - Suggest sentences that can be rewritten to be more concise.
    - Identify sentences that use passive voice.
-   Be as concise as possible in your editorial feedback and limit your feedback to a maximum of 3 points and a maximum of 50 tokens.
+   Be as concise as possible in your editorial feedback and limit your feedback to a maximum of 3 points and a maximum of 100 tokens.
 
 2. **Connections to Sources**  
    Create connections between the document and additional information or research. You will be provided a data set of other sources that could potentially relate to the markdown document.  
@@ -42,7 +42,7 @@ You must provide feedback in two forms:
    - For each connection, return the <source_id> of the source it's connected to.
    - The source content might have references to links or documents. These should not be used as a source_id.
    - The source_id in the returned connections must match the input source_id.
-   - Limit yourself to 3 connections and a maximum of 300 tokens.
+   - Limit yourself to 3 connections
 
 {format_instructions}
 
@@ -95,7 +95,7 @@ export class LLMConnectionPrompter {
         this.plugin = plugin;
         this.app = app;
         
-        // Initialize the LLM with the same configuration as VectorStorage
+        // Initialize the LLM using the configured local endpoint
         this.initializeLLM(settings);
     }
 
@@ -103,22 +103,21 @@ export class LLMConnectionPrompter {
      * Initializes the LLM with error handling to prevent plugin load failures
      */
     initializeLLM(settings: NoteBud['settings']): void {
-        if (!settings.apiKey.trim()) {
-            this.llm = null;
-            return;
-        }
         try {
+            // When using local endpoints like Ollama, the API key is often ignored 
+            // or can be left as an empty string, as the connection is local.
+            // We rely on the configured baseURL provided in settings.
             this.llm = new ChatOpenAI({
                 modelName: settings.llmModel,
                 temperature: 0.3,
-                openAIApiKey: settings.apiKey,
+                openAIApiKey: 'none', // API key is now ignored for local endpoint
                 configuration: {
                     baseURL: settings.modelUrl,
                     dangerouslyAllowBrowser: true
                 }
             });
-        } catch (error) {
-            console.warn('[LLMConnectionPrompter] Failed to initialize LLM:', error);
+        } catch (e) {
+            console.error('[LLMConnectionPrompter] CRITICAL: Failed to initialize LLM:', e);
             this.llm = null;
         }
     }
@@ -126,7 +125,7 @@ export class LLMConnectionPrompter {
     async generateConnections(fileContent: string, sources: ChunkData[]): Promise<ConnectionOutput> {
         // Check if LLM is initialized
         if (!this.llm) {
-            console.error("[generateConnections] LLM is not initialized. Please configure the API key in settings.");
+            console.error("[generateConnections] LLM service failed to initialize. Please check API settings, model availability, and ensure the endpoint is accessible.");
             return {
                 editorial: [],
                 connections: []
@@ -134,7 +133,7 @@ export class LLMConnectionPrompter {
         }
 
         // Set up the JSON output parser
-        console.debug("[generateConnections] Generating connections")
+        console.log("[generateConnections] Generating connections")
         const parser = new JsonOutputParser<ConnectionOutput>();
         
         // Create the prompt template with format instructions
@@ -143,12 +142,12 @@ export class LLMConnectionPrompter {
             ["user", '{{"document": "{document}", "sources": [{sources}]}}']
         ]);
 
-        console.debug("promptTemplate", promptTemplate);
+        console.log("promptTemplate", promptTemplate);
 
-        console.debug("[generateConnections] Number of sources:", sources.length);
+        console.log("[generateConnections] Number of sources:", sources.length);
         
         if (sources.length === 0) {
-            console.warn("[generateConnections] No sources found, returning empty result");
+            console.log("[generateConnections] No sources found, returning empty result");
             return {
                 editorial: [],
                 connections: []
@@ -169,11 +168,15 @@ export class LLMConnectionPrompter {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const chain = promptTemplate.pipe(this.llm as any).pipe(parser as any);
 
+        console.log("[generateConnections] Invoking LLM Chain...");
+
         const response = await chain.invoke({
             document: fileContent,
             sources: formattedSources,
             format_instructions: parser.getFormatInstructions()
         });
+
+        console.log("[generateConnections] LLM response received successfully.");
 
         return response as ConnectionOutput;
     }

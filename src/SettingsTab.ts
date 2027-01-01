@@ -24,18 +24,6 @@ export class SettingTab extends PluginSettingTab {
 		});
 
 		new Setting(containerEl)
-			.setName('GitHub API Key')
-			.setDesc('Your GitHub API key for accessing GitHub AI models. You can also set this via GITHUB_API_KEY environment variable.')
-			.addText(text => text
-				.setPlaceholder('ghp_... or set GITHUB_API_KEY env var')
-				.setValue(this.plugin.settings.apiKey)
-				.onChange(async (value) => {
-					this.plugin.settings.apiKey = value;
-					await this.plugin.saveSettings();
-					this.settingsUpdatedCallback?.();
-				}));
-
-		new Setting(containerEl)
 			.setName('LLM Model')
 			.setDesc('The AI model to use for LLM connections and text generation')
 			.addText(text => text

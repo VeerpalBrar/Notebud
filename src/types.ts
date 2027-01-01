@@ -1,13 +1,11 @@
 export interface NoteBudSettings {
-	apiKey: string;
 	llmModel: string;
 	modelUrl: string;
 }
 
 export const DEFAULT_SETTINGS: NoteBudSettings = {
-	apiKey: '',
-	llmModel: 'gpt-4o-mini',
-	modelUrl: 'https://models.github.ai/inference'
+	llmModel: 'gemma4:e4b-it-qat',
+	modelUrl: 'http://localhost:11434/v1',
 };
 
 export interface ChunkData {
