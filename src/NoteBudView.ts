@@ -17,7 +17,6 @@ const UI_TEXT = {
 	sectionEditorial: 'Editorial',
 	sectionConnections: 'Connections',
 	connectionSourcePrefix: 'Source: ',
-	apiKeyNotSet: 'Please configure the API key in the plugin settings to use this feature.',
 } as const;
 
 export class NoteBudView extends ItemView {
@@ -58,14 +57,7 @@ export class NoteBudView extends ItemView {
 		container.createEl('h4', { text: UI_TEXT.title });
 		
 		const button = container.createEl('button', { text: UI_TEXT.button });
-		
-		// Check if API key is set
-		if (!this.plugin.settings.apiKey.trim()) {
-			container.createEl('p', { text: UI_TEXT.apiKeyNotSet });
-			button.disabled = true;
-			return;
-		}
-		
+
 		button.onClickEvent(() => this.handleFindConnections(container));
 	}
 
